@@ -71,12 +71,19 @@ class EscalationDispatch:
         ruling = approver_policy.rule_on(bundle)
         outcome = ruling.get("outcome")
         if outcome not in self.OUTCOMES:
-            # RA-16: the four-outcome interface; anything else is non-response
-            # and routes to the fallback role. Silence never approves.
-            fb = fallback_role or self.oversight.get("fallback_role", "on-call-engineer")
-            ruling = {"approver": "fallback:" + fb, "outcome": "defer",
-                      "note": "no response within the SLA; routed to %s (RA-16)" % fb}
-            record["routed_to_fallback"] = True
+            # RA-16: silence never approves. A fallback is used only when the
+            # AOP explicitly configures one; otherwise the handoff remains
+            # unresolved and the runtime must stop at the governed boundary.
+            fb = fallback_role or self.oversight.get("fallback_role")
+            if fb:
+                ruling = {"approver": "fallback:" + fb, "outcome": "defer",
+                          "note": "no response within the SLA; routed to configured fallback %s (RA-16)" % fb}
+                record["routed_to_fallback"] = True
+            else:
+                ruling = {"approver": None, "outcome": "defer",
+                          "note": "no response within the SLA; no fallback is configured; handoff remains unresolved"}
+                record["routed_to_fallback"] = False
+                record["unresolved"] = True
             record["ruling"] = ruling
             self.log.append(record)
             return record
@@ -92,9 +99,10 @@ class EscalationDispatch:
                                     "alert": outcome == "approve"})
         return record
 
-    def route_for(self, authority: str, default_role: str = "on-call-engineer") -> str:
+    def route_for(self, authority: str, default_role: str | None = None) -> str | None:
+        """Resolve only an explicitly configured route; never invent a recipient."""
         route = self.routes.get(authority) or self.routes.get("unknown")
-        return (route or {}).get("target_role", default_role)
+        return (route or {}).get("target_role") or default_role
 
     def oversight_metrics(self) -> dict:
         """RA-19: approval rate, time-to-approve, override rate, canary alert."""
