@@ -6,6 +6,8 @@ All notable changes to this repository are documented here. Format follows [Keep
 
 ### Changed
 
+- Missing escalation routes and non-response now fail closed unless the AOP explicitly declares a fallback role; the runtime no longer invents an on-call recipient.
+
 - Licence switched from MIT to Apache-2.0 (CR-046).
 
 ## [0.5.0] - 2026-11-05
