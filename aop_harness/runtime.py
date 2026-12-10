@@ -233,6 +233,15 @@ class Runtime:
                 self.stats["escalations"] += 1
                 bundle = build_evidence_bundle(case_id, self.aop, decision, context, action)
                 target = self.dispatch.route_for(decision["authority"])
+                if not target:
+                    self.stats["fail_closed"] += 1
+                    self.stats["holds"] += 1
+                    notes.append("%s held: no configured recipient; unresolved handoff" % action)
+                    outcome = RunOutcome.INCONCLUSIVE
+                    self.store.append(case_id, self.aop_ref, variant["id"], context, snapshot_ref,
+                                      decision["rule"], decision["provenance"], "hold", None,
+                                      {"result": outcome, "note": "no configured recipient; stop at governed boundary"})
+                    break
                 ruling = self.dispatch.dispatch(bundle, target, self.approver)
                 ruling["ruled_at"] = ruling["dispatched_at"]  # reference approver rules immediately
                 notes.append("%s escalated to %s: %s" % (action, target, ruling["ruling"]["note"]))
@@ -249,6 +258,15 @@ class Runtime:
                 bundle = build_evidence_bundle(case_id, self.aop, decision, context, action,
                                                action_digest=self.guardrail.action_digest(action, parameters={k: context.get(k) for k in sorted(self.guardrail.trusted_keys) if context.get(k) is not None}))
                 target = self.dispatch.route_for(decision["authority"])
+                if not target:
+                    self.stats["fail_closed"] += 1
+                    self.stats["holds"] += 1
+                    notes.append("%s held: no configured recipient; unresolved handoff" % action)
+                    outcome = RunOutcome.INCONCLUSIVE
+                    self.store.append(case_id, self.aop_ref, variant["id"], context, snapshot_ref,
+                                      decision["rule"], decision["provenance"], "hold", None,
+                                      {"result": outcome, "note": "no configured recipient; stop at governed boundary"})
+                    break
                 ruling = self.dispatch.dispatch(bundle, target, self.approver,
                                                 fallback_role=(self.aop.get("assurance", {}).get("oversight") or {}).get("fallback_role"))
                 ruling["ruled_at"] = ruling["dispatched_at"]
